@@ -3,8 +3,10 @@
 package urlscheme
 
 /*
-#cgo LDFLAGS: -framework Cocoa
+#cgo LDFLAGS: -framework Cocoa -framework CoreServices
+#include <stdlib.h>
 void esiproxy_installURLEventHandler(void);
+void esiproxy_setDefaultURLSchemeHandler(const char *scheme);
 */
 import "C"
 
@@ -14,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unsafe"
 )
 
 // lsregister is the standard Launch Services tool for (re-)registering an
@@ -40,6 +43,16 @@ func register() error {
 	if err := exec.Command(lsregisterPath, "-f", bundlePath).Run(); err != nil {
 		return fmt.Errorf("lsregister -f %s: %w", bundlePath, err)
 	}
+
+	// lsregister -f only makes this bundle *a* candidate for eveauth-proxy://.
+	// The esi-proxy → esi-bridge rename left older "ESI Proxy.app" bundles
+	// still claiming the scheme in the Launch Services database, and any of
+	// them can win the OS's handler selection — so callbacks silently route to
+	// a stale bundle instead of this one. Pin the scheme to this bundle so the
+	// callback reaches the updated binary.
+	cScheme := C.CString(Scheme)
+	defer C.free(unsafe.Pointer(cScheme))
+	C.esiproxy_setDefaultURLSchemeHandler(cScheme)
 	return nil
 }
 

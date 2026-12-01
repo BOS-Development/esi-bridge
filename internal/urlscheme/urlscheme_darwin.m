@@ -5,6 +5,7 @@
 // systray_darwin.m), so it doesn't conflict with it — NSAppleEventManager
 // handlers aren't tied to the app delegate.
 #import <Cocoa/Cocoa.h>
+#import <CoreServices/CoreServices.h>
 #include "_cgo_export.h"
 
 @interface ESIProxyURLEventHandler : NSObject
@@ -19,6 +20,32 @@
 @end
 
 static ESIProxyURLEventHandler *esiProxyURLEventHandler;
+
+// esiproxy_setDefaultURLSchemeHandler makes the running .app bundle the
+// current user's default handler for the given URL scheme. Registering the
+// bundle (lsregister -f) only adds it as *a* candidate: when older builds
+// under a different bundle id still claim the same scheme — which the
+// esi-proxy → esi-bridge rename left behind in the Launch Services database
+// (stale "ESI Proxy.app" copies in the Trash, mounted disk images, etc.) —
+// Launch Services can keep routing eveauth-proxy:// callbacks to one of those
+// instead. Setting the default pins the scheme to this binary.
+void esiproxy_setDefaultURLSchemeHandler(const char *scheme) {
+  if (scheme == NULL) {
+    return;
+  }
+  NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
+  if (bundleID == nil) {
+    return;
+  }
+  NSString *s = [NSString stringWithUTF8String:scheme];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  // Deprecated since macOS 12 but still the only API to set this, and still
+  // honored. The modern replacement is app-facing UI (NSWorkspace prompts),
+  // which isn't usable for a headless background re-registration.
+  LSSetDefaultHandlerForURLScheme((__bridge CFStringRef)s, (__bridge CFStringRef)bundleID);
+#pragma clang diagnostic pop
+}
 
 void esiproxy_installURLEventHandler(void) {
   // Dispatched onto the main queue for two reasons: it's the safe way to
