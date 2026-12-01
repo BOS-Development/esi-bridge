@@ -29,7 +29,7 @@ func register() error {
 		return fmt.Errorf("create applications dir: %w", err)
 	}
 
-	const desktopFileName = "esi-proxy.desktop"
+	const desktopFileName = "esi-bridge.desktop"
 	content := fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=ESI Bridge
@@ -40,6 +40,14 @@ MimeType=x-scheme-handler/%s;
 `, exe, Scheme)
 	if err := os.WriteFile(filepath.Join(appsDir, desktopFileName), []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write desktop file: %w", err)
+	}
+
+	// Remove the pre-rename handler (named after the old esi-proxy binary) so
+	// it doesn't linger as a second claimant for the scheme. Best-effort: it's
+	// usually absent (fresh install), and leaving it wouldn't break the new
+	// one, which we set as the default below.
+	if err := os.Remove(filepath.Join(appsDir, "esi-proxy.desktop")); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove stale esi-proxy.desktop handler: %w", err)
 	}
 
 	// Best-effort: these tools may be missing on a minimal setup (e.g. a
